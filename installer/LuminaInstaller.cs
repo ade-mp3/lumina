@@ -75,7 +75,7 @@ namespace LuminaInstaller
     static class InstallerCore
     {
         public const string APP_NAME = "LUMINA";
-        public const string APP_VERSION = "2.4.0";
+        public const string APP_VERSION = "2.4.1";
         private static readonly byte[] MAGIC = Encoding.ASCII.GetBytes("LUMINA_PAYLOAD_1"); // 16 bytes
 
         public static string InstallDir
@@ -120,30 +120,42 @@ namespace LuminaInstaller
             }
         }
 
-        public static void StopRunningLumina()
+        public static void StopRunningLumina(bool waitForSelfExit = false)
         {
+            if (waitForSelfExit)
+            {
+                System.Threading.Thread.Sleep(650);
+            }
             try
             {
                 var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:3847/api/shutdown");
                 req.Method = "POST";
-                req.Timeout = 450;
+                req.Timeout = 400;
                 using (req.GetResponse()) { }
-                System.Threading.Thread.Sleep(350);
             }
             catch { }
 
-            foreach (var name in new[] { "LUMINA", "AudioLoopback" })
+            // Retry until ALL Electron/Chromium & AudioLoopback processes have completely exited!
+            for (int attempt = 0; attempt < 12; attempt++)
             {
-                try
+                int alive = 0;
+                foreach (var name in new[] { "LUMINA", "AudioLoopback" })
                 {
-                    foreach (var p in Process.GetProcessesByName(name))
+                    try
                     {
-                        try { p.Kill(); p.WaitForExit(1500); } catch { }
+                        var procs = Process.GetProcessesByName(name);
+                        alive += procs.Length;
+                        foreach (var p in procs)
+                        {
+                            try { p.Kill(); } catch { }
+                        }
                     }
+                    catch { }
                 }
-                catch { }
+                if (alive == 0) break;
+                System.Threading.Thread.Sleep(350);
             }
-            System.Threading.Thread.Sleep(250);
+            System.Threading.Thread.Sleep(400);
         }
 
         public static void CreateShortcut(string shortcutPath, string targetExe, string workDir, string description)
@@ -225,15 +237,15 @@ namespace LuminaInstaller
             catch { }
         }
 
-        public static void PerformInstall(bool createDesktopShortcut, bool syncWithSpotify, Action<double, string> onProgress)
+        public static void PerformInstall(bool createDesktopShortcut, bool syncWithSpotify, Action<double, string> onProgress, bool isAutoUpdate = false)
         {
             string selfExe = Assembly.GetExecutingAssembly().Location;
             long offset, length;
             if (!FindAppendedPayload(selfExe, out offset, out length))
                 throw new Exception("No se encontró el paquete de instalación interno de LUMINA.");
 
-            onProgress(4, "Preparando instalación...");
-            StopRunningLumina();
+            onProgress(4, isAutoUpdate ? "Cerrando versión anterior..." : "Preparando instalación...");
+            StopRunningLumina(isAutoUpdate);
 
             string targetDir = InstallDir;
             Directory.CreateDirectory(targetDir);
@@ -259,7 +271,33 @@ namespace LuminaInstaller
                     {
                         string dir = System.IO.Path.GetDirectoryName(destPath);
                         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                        entry.ExtractToFile(destPath, true);
+                        // Bulletproof per-file retry loop handles transient Windows/Chromium/Defender file locks!
+                        Exception lastEx = null;
+                        bool extracted = false;
+                        for (int r = 0; r < 10; r++)
+                        {
+                            try
+                            {
+                                entry.ExtractToFile(destPath, true);
+                                extracted = true;
+                                break;
+                            }
+                            catch (IOException ex)
+                            {
+                                lastEx = ex;
+                                foreach (var pn in new[] { "LUMINA", "AudioLoopback" })
+                                {
+                                    try { foreach (var p in Process.GetProcessesByName(pn)) { try { p.Kill(); } catch { } } } catch { }
+                                }
+                                System.Threading.Thread.Sleep(350);
+                            }
+                            catch (UnauthorizedAccessException ex)
+                            {
+                                lastEx = ex;
+                                System.Threading.Thread.Sleep(350);
+                            }
+                        }
+                        if (!extracted && lastEx != null) throw lastEx;
                         totalExtractedBytes += entry.Length;
                     }
                     done++;
@@ -323,10 +361,12 @@ namespace LuminaInstaller
         private TextBlock _statusText;
         private TextBlock _pctText;
         private bool _installing;
+        private readonly bool _autoUpdate;
 
-        public InstallerWindow()
+        public InstallerWindow(bool autoUpdate = false)
         {
-            Title = "Instalar LUMINA";
+            _autoUpdate = autoUpdate;
+            Title = autoUpdate ? "Actualizando LUMINA" : "Instalar LUMINA";
             Width = 500;
             Height = 420;
             WindowStyle = WindowStyle.None;
@@ -337,6 +377,10 @@ namespace LuminaInstaller
             FontFamily = new FontFamily("Segoe UI");
 
             BuildUI();
+            if (_autoUpdate)
+            {
+                Loaded += (s, e) => StartInstall();
+            }
         }
 
         private BitmapImage LoadEmbeddedIcon()
@@ -743,16 +787,28 @@ namespace LuminaInstaller
                             double maxW = _progressTrack.ActualWidth > 0 ? _progressTrack.ActualWidth : 396;
                             _progressFill.Width = Math.Max(10, maxW * (clamped / 100.0));
                         }));
-                    });
+                    }, _autoUpdate);
                 });
 
                 _installing = false;
+                if (_autoUpdate)
+                {
+                    InstallerCore.LaunchLumina();
+                    Close();
+                    return;
+                }
                 _progressPanel.Visibility = Visibility.Collapsed;
                 _donePanel.Visibility = Visibility.Visible;
             }
             catch (Exception ex)
             {
                 _installing = false;
+                try
+                {
+                    Directory.CreateDirectory(InstallerCore.AppDataDir);
+                    File.WriteAllText(System.IO.Path.Combine(InstallerCore.AppDataDir, "updater.log"), DateTime.Now + " | " + ex.ToString());
+                }
+                catch { }
                 MessageBox.Show("No se pudo completar la instalación:\n" + ex.Message, "LUMINA", MessageBoxButton.OK, MessageBoxImage.Error);
                 _progressPanel.Visibility = Visibility.Collapsed;
                 _welcomePanel.Visibility = Visibility.Visible;
@@ -766,31 +822,28 @@ namespace LuminaInstaller
         static void Main(string[] args)
         {
             bool silent = false;
+            bool autoUpdate = false;
             if (args != null)
             {
                 foreach (var a in args)
                 {
                     if (a.Equals("/S", StringComparison.OrdinalIgnoreCase) || a.Equals("--silent", StringComparison.OrdinalIgnoreCase))
-                    {
                         silent = true;
-                        break;
-                    }
+                    else if (a.Equals("--update", StringComparison.OrdinalIgnoreCase))
+                        autoUpdate = true;
                 }
             }
 
-            if (silent)
+            if (silent && !autoUpdate)
             {
-                try
-                {
-                    InstallerCore.PerformInstall(true, true, (p, m) => { });
-                    InstallerCore.LaunchLumina();
-                }
-                catch { }
+                // Show sleek Negro Cristal live update progress card & auto-relaunch LUMINA!
+                var appUpd = new Application();
+                appUpd.Run(new InstallerWindow(true));
                 return;
             }
 
             var app = new Application();
-            app.Run(new InstallerWindow());
+            app.Run(new InstallerWindow(autoUpdate));
         }
     }
 }

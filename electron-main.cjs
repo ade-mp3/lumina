@@ -353,10 +353,9 @@ async function applyPendingKromaUpdate() {
       }
       const cleanEnv = { ...process.env };
       delete cleanEnv.ELECTRON_RUN_AS_NODE;
-      const child = spawn(setupPath, ['/S'], {
+      const child = spawn(setupPath, ['--update'], {
         detached: true,
         stdio: 'ignore',
-        windowsHide: true,
         env: cleanEnv,
       });
       child.unref();
