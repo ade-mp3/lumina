@@ -1,0 +1,26 @@
+# Dependencies & Build Artifacts
+node_modules/
+dist/
+*.exe
+*.blockmap
+
+# Personal secrets, API keys, OAuth tokens & local caches (NEVER commit!)
+.kroma-config.json
+.kroma-ai-cache.json
+.kroma-motion-cache.json
+.window-state.json
+.control.cmd
+.companion-*
+spotify-companion.ps1
+spotify-companion.vbs
+custom-motion/
+
+# Legacy unused local launchers / helpers
+ArtPulse.bat
+KROMA.bat
+start.bat
+start-app.bat
+MediaControl.cs
+build/installerSidebar.bmp
+build/installerHeader.bmp
+build/installer.nsh

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LUMINA</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="ui-visible layout-wide">
+  <!-- Frameless window drag strip -->
+  <div class="drag-region" aria-hidden="true"></div>
+
+  <!-- Living blurred artwork backdrop -->
+  <div id="backdrop" class="backdrop">
+    <div id="backdrop-img-a" class="backdrop-layer"></div>
+    <div id="backdrop-img-b" class="backdrop-layer"></div>
+    <video id="backdrop-video" class="backdrop-video" autoplay loop muted playsinline></video>
+    <div class="backdrop-vignette"></div>
+  </div>
+
+  <!-- GPU WebGL World Canvas (Liquid Ink Fluid / 3D BPM Nebula Tunnel) -->
+  <canvas id="bg-gl-canvas" class="bg-gl-canvas"></canvas>
+
+  <!-- Fullscreen reactive Canvas -->
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- Main Stage -->
+  <main id="stage" class="stage">
+    <!-- Left / Top: Artwork & Track Info -->
+    <section class="artwork-column">
+      <div id="cover-anchor" class="cover-anchor">
+        <div id="cover-aura" class="cover-aura"></div>
+        <div id="cover-tilt" class="cover-tilt">
+          <div id="cover-chroma-r" class="cover-chroma cover-chroma-r"></div>
+          <div id="cover-chroma-b" class="cover-chroma cover-chroma-b"></div>
+          <div id="cover-frame" class="cover-frame">
+            <img id="cover-img" class="cover-img" alt="Album Cover" />
+            <canvas id="cover-gl-canvas" class="cover-gl-canvas"></canvas>
+            <video id="cover-video" class="cover-video" autoplay loop muted playsinline></video>
+            <canvas id="cover-fx-canvas" class="cover-fx-canvas"></canvas>
+            <div id="cover-sheen" class="cover-sheen"></div>
+            <div class="vinyl-hole"></div>
+          </div>
+          <div id="cover-reflection" class="cover-reflection" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="track-meta">
+        <div id="track-title" class="track-title">Esperando música en Spotify...</div>
+        <div id="track-artist" class="track-artist">Reproduce cualquier canción para despertar LUMINA</div>
+        <div id="track-album" class="track-album"></div>
+
+        <!-- Single-line live lyric ticker (Compact / Mini Player layouts) -->
+        <div id="mini-lyric" class="mini-lyric"></div>
+
+        <div class="progress-wrap">
+          <span id="time-current" class="time-label">0:00</span>
+          <div class="progress-bar">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+          <span id="time-total" class="time-label">0:00</span>
+        </div>
+
+        <div class="transport-bar" aria-label="Controles de reproducción">
+          <button id="btn-prev" class="transport-btn" title="Anterior (←)">⏮</button>
+          <button id="btn-play" class="transport-btn transport-play" title="Reproducir / Pausar (Espacio)">⏸</button>
+          <button id="btn-next" class="transport-btn" title="Siguiente (→)">⏭</button>
+        </div>
+
+        <!-- Discreet Trivia / Song History Card -->
+        <div id="trivia-card" class="trivia-card hidden">
+          <div id="trivia-tags" class="trivia-tags"></div>
+          <p id="trivia-text" class="trivia-text"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right / Bottom: Synchronized Lyrics -->
+    <section id="lyrics-column" class="lyrics-column">
+      <div class="lyrics-header">
+        <span id="lyrics-badge" class="lyrics-badge">LETRAS</span>
+      </div>
+      <div id="lyrics-viewport" class="lyrics-viewport">
+        <div id="lyrics-list" class="lyrics-list">
+          <p class="lyric-placeholder">Las letras sincronizadas aparecerán aquí cuando suene una canción.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Clean, Minimal Floating Glass HUD -->
+  <header id="hud" class="hud">
+    <div class="hud-left">
+      <div class="status-pill" id="audio-pill">
+        <span class="status-dot" id="audio-dot"></span>
+        <span id="audio-label">Conectando audio...</span>
+      </div>
+      <div class="palette-pill" id="palette-pill" title="Paleta extraída en tiempo real de la portada">
+        <span class="palette-label">Paleta</span>
+        <div class="palette-swatches" id="palette-swatches">
+          <span class="swatch"></span>
+          <span class="swatch"></span>
+          <span class="swatch"></span>
+          <span class="swatch"></span>
+          <span class="swatch"></span>
+        </div>
+      </div>
+      <div class="bpm-pill hidden" id="bpm-pill" title="Tempo detectado en vivo">
+        <span id="bpm-label">-- BPM</span>
+      </div>
+      <div class="ai-pill hidden" id="ai-pill" title="Escena dirigida en vivo por Gemini Vision">
+        <span class="ai-spinner hidden" id="ai-spinner"></span>
+        <span id="ai-scene-label">✨ IA</span>
+      </div>
+      <button class="hud-btn update-pill hidden" id="update-pill" title="Nueva actualización de LUMINA lista — clic para instalar y reiniciar">
+        ⬆ Actualizar LUMINA
+      </button>
+    </div>
+
+    <div class="hud-right">
+      <button id="btn-library" class="hud-btn hide-mini" title="Tus playlists y buscador de Spotify (B)">🎵 Biblioteca</button>
+      <button id="btn-poster" class="hud-btn hide-compact" title="Descargar póster artístico (S)">Póster</button>
+      <button id="btn-history" class="hud-btn hide-compact" title="Resumen visual de tu sesión (H)">Sesión</button>
+
+      <!-- Organized Settings Panel Trigger -->
+      <div class="popover-anchor">
+        <button id="btn-settings" class="hud-btn hide-mini" title="Ajustes y efectos (G)">⚙ Ajustes</button>
+        <div id="settings-panel" class="settings-panel hidden">
+          <div class="set-section">
+            <span class="set-title">Mundo Visual</span>
+            <div class="segmented-control world-grid" id="world-segmented">
+              <button class="seg-btn" data-world="1">Fluido</button>
+              <button class="seg-btn" data-world="2">Nebulosa 3D</button>
+              <button class="seg-btn" data-world="0">Clásico</button>
+              <button class="seg-btn seg-genesis" data-world="3">✨ Génesis</button>
+            </div>
+          </div>
+
+          <div class="set-section">
+            <span class="set-title">Efectos y Vista</span>
+            <button class="toggle-row" id="opt-motion">
+              <span class="toggle-label">Portada Animada HD <kbd>A</kbd></span>
+              <span class="switch"></span>
+            </button>
+            <button class="toggle-row" id="opt-3d">
+              <span class="toggle-label">Relieve 3D Parallax <kbd>3</kbd></span>
+              <span class="switch"></span>
+            </button>
+            <button class="toggle-row" id="opt-vinyl">
+              <span class="toggle-label">Modo Vinilo <kbd>V</kbd></span>
+              <span class="switch"></span>
+            </button>
+            <button class="toggle-row" id="opt-cinema">
+              <span class="toggle-label">Modo Galería <kbd>C</kbd></span>
+              <span class="switch"></span>
+            </button>
+            <button class="toggle-row" id="opt-lyrics">
+              <span class="toggle-label">Mostrar Letras <kbd>L</kbd></span>
+              <span class="switch"></span>
+            </button>
+            <button class="toggle-row" id="opt-romanize">
+              <span class="toggle-label">Pronunciación (Romaji) <kbd>R</kbd></span>
+              <span class="switch"></span>
+            </button>
+            <button class="toggle-row" id="opt-translate">
+              <span class="toggle-label">Traducir Letras <kbd>T</kbd></span>
+              <span class="switch"></span>
+            </button>
+            <button class="toggle-row" id="opt-trivia">
+              <span class="toggle-label">Info del Tema <kbd>I</kbd></span>
+              <span class="switch"></span>
+            </button>
+            <button class="toggle-row" id="opt-spotify-autolaunch" title="Abre LUMINA automáticamente cada vez que abres Spotify">
+              <span class="toggle-label">Abrir junto con Spotify</span>
+              <span class="switch"></span>
+            </button>
+            <button class="toggle-row hidden" id="opt-spotify-autoclose" title="Cierra LUMINA automáticamente cuando cierres Spotify">
+              <span class="toggle-label">Cerrar al cerrar Spotify</span>
+              <span class="switch"></span>
+            </button>
+          </div>
+
+          <div class="set-section ai-section">
+            <span class="set-title">✨ Director IA (Gemini Vision)</span>
+            <button class="toggle-row" id="opt-ai-director">
+              <span class="toggle-label">Activar Director IA</span>
+              <span class="switch"></span>
+            </button>
+            <div class="tv-url-row">
+              <input id="ai-key-input" class="ai-key-input" type="password" placeholder="Pega tu Gemini API Key..." autocomplete="off" />
+              <button id="btn-save-ai-key" class="copy-btn">Guardar</button>
+            </div>
+            <button id="btn-reset-ai" class="reset-ai-btn" title="Borrar caché de escenas IA y regenerar desde cero">↻ Regenerar escenas IA desde cero</button>
+          </div>
+
+          <div class="set-section pro-section">
+            <span class="set-title">🎬 Portada Animada (Gemini Pro / .mp4)</span>
+            <button id="btn-pro-animate" class="pro-btn pro-btn-primary" title="Copia un prompt perfecto para Veo y descarga la portada HD lista para animar en tu Gemini Pro">🎬 Animar con mi Gemini Pro</button>
+            <div class="pro-motion-actions">
+              <button id="btn-open-gemini-pro" class="pro-btn" title="Abrir Gemini Pro en tu navegador">↗ Gemini Pro</button>
+              <button id="btn-upload-motion" class="pro-btn" title="Vincular un video .mp4 a este álbum para siempre">📂 Cargar .mp4</button>
+            </div>
+            <button id="btn-remove-motion" class="pro-btn pro-btn-danger hidden" title="Quitar el video personalizado de este álbum">🗑 Quitar video custom</button>
+            <p class="pro-hint">También puedes arrastrar cualquier <code>.mp4</code> directo sobre la ventana.</p>
+            <input id="custom-motion-file" type="file" accept="video/mp4,video/webm,video/quicktime" hidden />
+          </div>
+
+          <div class="set-section tv-section">
+            <span class="set-title">Abrir en Smart TV / Celular</span>
+            <div class="tv-url-row">
+              <code id="tv-url-text" class="tv-url-text">Detectando IP...</code>
+              <button id="btn-copy-tv" class="copy-btn" title="Copiar dirección">Copiar</button>
+            </div>
+          </div>
+
+          <div class="set-section update-section hidden" id="update-section">
+            <span class="set-title">Actualización · <span id="kroma-version-label">v2.4.0</span></span>
+            <button id="btn-check-update" class="pro-btn" title="Buscar e instalar nuevas versiones desde el mismo LUMINA">🔄 Buscar actualización</button>
+          </div>
+        </div>
+      </div>
+
+      <button id="btn-browser-audio" class="hud-btn hidden" title="Usar audio del navegador">Audio Web</button>
+
+      <!-- Desktop App Window Controls (Pin, Layouts/Corners, Min, Max, Close) -->
+      <div id="win-controls" class="win-controls hidden">
+        <button id="btn-pin" class="hud-btn icon-btn" title="Fijar siempre encima (P)">📌</button>
+        <div class="popover-anchor">
+          <button id="btn-layout-menu" class="hud-btn icon-btn" title="Resoluciones y esquinas">⊞</button>
+          <div id="layout-popover" class="layout-popover hidden">
+            <div class="pop-section">
+              <span class="pop-title">Formato de ventana</span>
+              <div class="pop-grid">
+                <button class="pop-btn" data-preset="wide">Horizontal</button>
+                <button class="pop-btn" data-preset="portrait">Vertical</button>
+                <button class="pop-btn" data-preset="square">Cuadrado</button>
+                <button class="pop-btn" data-preset="mini">Mini Barra</button>
+              </div>
+            </div>
+            <div class="pop-section">
+              <span class="pop-title">Anclar en esquina</span>
+              <div class="pop-corners">
+                <button class="pop-btn" data-corner="tl" title="Arriba Izquierda">↖</button>
+                <button class="pop-btn" data-corner="tr" title="Arriba Derecha">↗</button>
+                <button class="pop-btn" data-corner="bl" title="Abajo Izquierda">↙</button>
+                <button class="pop-btn" data-corner="br" title="Abajo Derecha">↘</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button id="btn-win-min" class="hud-btn icon-btn" title="Minimizar">—</button>
+        <button id="btn-win-max" class="hud-btn icon-btn" title="Maximizar / Restaurar">□</button>
+        <button id="btn-win-close" class="hud-btn icon-btn close-btn" title="Cerrar">✕</button>
+      </div>
+
+      <button id="btn-fullscreen" class="hud-btn icon-btn hide-mini" title="Pantalla completa (F)">⛶</button>
+    </div>
+  </header>
+
+  <!-- Spotify Library, Playlists & Search Glass Drawer (toggleable with B) -->
+  <aside id="library-drawer" class="library-drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">Tu Spotify en LUMINA</h2>
+        <p id="lib-user-sub" class="drawer-sub">Playlists, Favoritas y Buscador</p>
+      </div>
+      <button id="btn-close-library" class="drawer-close" aria-label="Cerrar">✕</button>
+    </div>
+
+    <!-- 1-Click Official Spotify Connect View -->
+    <div id="lib-setup" class="lib-setup">
+      <div class="lib-hero-card">
+        <div class="lib-hero-icon">🎵</div>
+        <h3 class="lib-hero-title">Conecta tu Spotify</h3>
+        <p class="lib-setup-intro">Acepta el permiso oficial de Spotify para ver tus playlists, canciones favoritas, recientes, buscar cualquier tema y controlar tu música directo desde LUMINA.</p>
+        <button id="btn-connect-spotify" class="sp-connect-btn">Conectar con Spotify</button>
+      </div>
+      <details class="lib-adv">
+        <summary>Opciones avanzadas (Client ID propio)</summary>
+        <div class="lib-adv-body">
+          <div class="tv-url-row">
+            <code id="sp-redirect-uri" class="tv-url-text">http://127.0.0.1:3847/api/spotify/callback</code>
+            <button id="btn-copy-sp-uri" class="copy-btn">Copiar</button>
+          </div>
+          <div class="tv-url-row">
+            <input id="sp-client-id-input" class="ai-key-input" type="text" placeholder="Client ID personalizado (opcional)..." autocomplete="off" />
+            <button id="btn-save-sp-cid" class="copy-btn">Usar</button>
+          </div>
+          <button id="btn-open-sp-dash" class="pro-btn">↗ Abrir Spotify Developer Dashboard</button>
+        </div>
+      </details>
+    </div>
+
+    <!-- Connected Library & Search View -->
+    <div id="lib-connected" class="lib-connected hidden">
+      <div class="lib-search-row">
+        <input id="lib-search-input" class="lib-search-input" type="search" placeholder="Buscar canciones, álbumes, playlists..." autocomplete="off" />
+      </div>
+      <div class="lib-tabs" id="lib-tabs">
+        <button class="lib-tab active" data-tab="playlists">Playlists</button>
+        <button class="lib-tab" data-tab="liked">❤️ Favoritas</button>
+        <button class="lib-tab" data-tab="recent">Recientes</button>
+      </div>
+      <div id="lib-crumb" class="lib-crumb hidden">
+        <button id="btn-lib-back" class="lib-back-btn">← Volver</button>
+        <span id="lib-crumb-title" class="lib-crumb-title"></span>
+      </div>
+      <div id="lib-content" class="lib-content"></div>
+      <div class="lib-footer">
+        <span id="lib-user-badge" class="lib-user-badge">Conectado</span>
+        <button id="btn-sp-logout" class="lib-logout-btn">Desconectar</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Session Visual Summary Drawer (toggleable with H) -->
+  <aside id="history-drawer" class="history-drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">Tu Sesión Musical</h2>
+        <p id="session-stats" class="drawer-sub">0 canciones escuchadas</p>
+      </div>
+      <button id="btn-close-history" class="drawer-close" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="session-mood-wrap">
+      <span class="session-mood-label">Mapa de color de tu sesión</span>
+      <div id="session-mood-bar" class="session-mood-bar"></div>
+    </div>
+    <div id="history-list" class="history-list">
+      <p class="history-empty">Las portadas que escuches hoy irán apareciendo aquí.</p>
+    </div>
+  </aside>
+
+  <!-- Full-window MP4 Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-card">
+      <div class="drop-icon">🎬</div>
+      <div class="drop-title">Suelta tu video animado (.mp4)</div>
+      <div id="drop-sub" class="drop-sub">Se guardará para siempre en este álbum</div>
+    </div>
+  </div>
+
+  <!-- Subtle Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/webgl-fx.js"></script>
+  <script src="/visualizer.js"></script>
+</body>
+</html>

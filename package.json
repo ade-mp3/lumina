@@ -1,0 +1,66 @@
+{
+    "name": "lumina",
+    "version": "2.4.0",
+    "description": "LUMINA - Living Album Art & Music Atmosphere",
+    "repository": "https://github.com/ade-mp3/lumina",
+    "kromaLocalBuildDir": "D:\\aProyectos\\spotify-art-visualizer\\dist",
+    "kromaUpdateRepo": "ade-mp3/lumina",
+    "author": "LUMINA",
+    "main": "electron-main.cjs",
+    "scripts": {
+        "start": "electron .",
+        "build:dir": "electron-builder --win dir",
+        "build:exe": "powershell -NoProfile -ExecutionPolicy Bypass -File build-lumina-installer.ps1",
+        "build:nsis": "electron-builder --win nsis",
+        "build:portable": "electron-builder --win portable"
+    },
+    "build": {
+        "appId": "app.lumina.visualizer",
+        "productName": "LUMINA",
+        "asar": false,
+        "files": [
+            "electron-main.cjs",
+            "electron-preload.cjs",
+            "server.mjs",
+            "media-watcher.ps1",
+            "AudioLoopback.exe",
+            "public/**/*"
+        ],
+        "nsis": {
+            "oneClick": false,
+            "perMachine": false,
+            "allowElevation": false,
+            "allowToChangeInstallationDirectory": true,
+            "createDesktopShortcut": true,
+            "createStartMenuShortcut": true,
+            "shortcutName": "LUMINA",
+            "runAfterFinish": true,
+            "language": "3082",
+            "installerIcon": "build/icon.ico",
+            "uninstallerIcon": "build/icon.ico",
+            "installerHeaderIcon": "build/icon.ico",
+            "installerSidebar": "build/installerSidebar.bmp",
+            "installerHeader": "build/installerHeader.bmp",
+            "include": "build/installer.nsh",
+            "artifactName": "LUMINA-Setup.exe"
+        },
+        "win": {
+            "target": [
+                {
+                    "target": "nsis",
+                    "arch": [
+                        "x64"
+                    ]
+                }
+            ],
+            "icon": "build/icon.ico"
+        },
+        "directories": {
+            "output": "dist"
+        }
+    },
+    "devDependencies": {
+        "electron": "45.4.1",
+        "electron-builder": "^26.18.0"
+    }
+}

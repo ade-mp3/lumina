@@ -1,0 +1,17 @@
+{
+  "name": "LUMINA — Living Album Art & Music Atmosphere",
+  "short_name": "LUMINA",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090b12",
+  "theme_color": "#090b12",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
